@@ -436,6 +436,20 @@ void pantalla_handleButtonInMenu(
                     newMenu = SELECCION_MENU_CONFIG_DEBUG_WIFI_SSID;
                     break;
                 case BUTTON_STATUS_RIGHT:
+                    newMenu = SELECCION_MENU_CONFIG_DEBUG_FW_VERSION;
+                    break;
+                case BUTTON_STATUS_UP:
+                case BUTTON_STATUS_DOWN:
+                    buzzer_sound_error();
+                    break;
+            }
+            break;
+        case SELECCION_MENU_CONFIG_DEBUG_FW_VERSION:
+            switch (currentButtonPressed) {
+                case BUTTON_STATUS_LEFT:
+                    newMenu = SELECCION_MENU_CONFIG_DEBUG_WIFI_IP;
+                    break;
+                case BUTTON_STATUS_RIGHT:
                 case BUTTON_STATUS_UP:
                 case BUTTON_STATUS_DOWN:
                     buzzer_sound_error();
@@ -598,12 +612,12 @@ void pantalla_handleButtonInMenu(
                 case BUTTON_STATUS_RIGHT:
                     if (ESP8266Utils_isWifiConnected()) {
                         buzzer_sound_accept();
-                        memcpy(settings.wifiSettings.ssid_sta,
-                               pendingConfig.wifi.ssid.c_str(),
-                               sizeof(settings.wifiSettings.ssid_sta));
-                        memcpy(settings.wifiSettings.password_sta,
-                               pendingConfig.wifi.password.c_str(),
-                               sizeof(settings.wifiSettings.password_sta));
+                        strlcpy(settings.wifiSettings.ssid_sta,
+                                pendingConfig.wifi.ssid.c_str(),
+                                sizeof(settings.wifiSettings.ssid_sta));
+                        strlcpy(settings.wifiSettings.password_sta,
+                                pendingConfig.wifi.password.c_str(),
+                                sizeof(settings.wifiSettings.password_sta));
                         EEPROM_Schedule_Write(0);
                         newMenu = SELECCION_MENU_CONFIG_WIFI;
                     } else {
@@ -882,7 +896,18 @@ void pantalla_actualizarMenuConfigDebugWifiSsid(String* lcdBuffer) {
 void pantalla_actualizarMenuConfigDebugWifiIp(String* lcdBuffer) {
     *lcdBuffer += String("IP: ");
     *lcdBuffer += _getScrollingText(ESP8266Utils_getWifiIP(), 12);
-    *lcdBuffer += String("<               ");
+    *lcdBuffer += String("<              >");
+}
+
+void pantalla_actualizarMenuConfigDebugFwVersion(String* lcdBuffer) {
+    // Linea 1: version (con scroll). Linea 2: fecha de compilacion.
+    *lcdBuffer += String("VER: ");
+    *lcdBuffer += _getScrollingText(FW_VERSION, 11);
+    String line2 = String("<") + String(FW_BUILD_DATE);
+    while (line2.length() < 16) {
+        line2 += String(" ");
+    }
+    *lcdBuffer += line2.substring(0, 16);
 }
 
 void pantalla_actualizarMenuConfigWifi(String* lcdBuffer) {
@@ -1077,6 +1102,9 @@ void pantalla_actualizarMenu(uint8_t selectedMenu) {
             break;
         case SELECCION_MENU_CONFIG_DEBUG_WIFI_IP:
             pantalla_actualizarMenuConfigDebugWifiIp(&lcdBuffer);
+            break;
+        case SELECCION_MENU_CONFIG_DEBUG_FW_VERSION:
+            pantalla_actualizarMenuConfigDebugFwVersion(&lcdBuffer);
             break;
         case SELECCION_MENU_CONFIG_WIFI:
             pantalla_actualizarMenuConfigWifi(&lcdBuffer);

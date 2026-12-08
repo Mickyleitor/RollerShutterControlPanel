@@ -1,5 +1,13 @@
 #pragma once
 
+// Version del firmware: la genera scripts/fw_version.py al compilar con PlatformIO.
+#if __has_include("fw_version.h")
+#include "fw_version.h"
+#else
+#define FW_VERSION                                                 "desconocida"
+#define FW_BUILD_DATE                                                         ""
+#endif
+
 #define SLAVE_I2C_ADDRESS                                                 (0x08)
 #define LCD_I2C_ADDRESS                                                   (0x3F)
 
@@ -52,6 +60,7 @@ enum seleccionMenu {
     SELECCION_MENU_CONFIG_DEBUG_SOFT_RST_COUNT,
     SELECCION_MENU_CONFIG_DEBUG_WIFI_SSID,
     SELECCION_MENU_CONFIG_DEBUG_WIFI_IP,
+    SELECCION_MENU_CONFIG_DEBUG_FW_VERSION,
     SELECCION_MENU_CONFIG_WIFI,
     SELECCION_MENU_CONFIG_WIFI_HABILITAR,
     SELECCION_MENU_CONFIG_WIFI_OTA_HABILITAR,

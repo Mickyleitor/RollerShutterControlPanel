@@ -6,6 +6,7 @@
 // http://arduino.esp8266.com/stable/package_esp8266com_index.json
 // - NTPClient by Fabrice Weinberg 3.2.0 : https://github.com/arduino-libraries/NTPClient
 // - LiquidCrystal_PCF8574 by mathertel 2.2.0  : https://github.com/mathertel/LiquidCrystal_PCF8574
+// - ArduinoJson by Benoit Blanchon 7.4.3 : https://github.com/bblanchon/ArduinoJson
 
 #include "EEPROM_Utils.h"
 #include "ESP8266_Utils.h"
@@ -32,6 +33,7 @@ void setup() {
     Serial.begin(115200);
     Serial.println();
     Serial.println("ESP8266 Roller Shutter Control Panel");
+    Serial.println("Version: " FW_VERSION " (" FW_BUILD_DATE ")");
 
     EEPROM_Begin(&settings);
     persistentVars_init();

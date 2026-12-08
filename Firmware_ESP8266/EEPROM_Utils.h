@@ -1,13 +1,48 @@
 #pragma once
 
+// =============================================================================
+// Configuracion persistente del panel.
+//
+// La configuracion se guarda como JSON en LittleFS (SETTINGS_FILE_PATH). En RAM
+// se usa la global `settings`, como siempre. Los nombres EEPROM_* se mantienen
+// para no tocar a quien los llama (lcd.h, buzzer.h, .ino), aunque ya no se
+// escribe en la EEPROM.
+//
+// Reglas para anadir un ajuste nuevo:
+//   1. Anadir el campo al struct correspondiente (en cualquier posicion).
+//   2. Darle su valor por defecto en Settings_LoadDefaults().
+//   3. Anadir una linea en Settings_ToJson() y otra en Settings_FromJson().
+// Si una clave falta en el fichero, se queda con su valor por defecto; las
+// claves desconocidas se ignoran. Asi nunca se pierde la configuracion guardada.
+//
+// No renombrar ni cambiar el tipo de una clave JSON existente. Si hiciera falta,
+// leer tambien la clave antigua en Settings_FromJson() y subir
+// SETTINGS_FORMAT_VERSION.
+//
+// Arranque (EEPROM_Begin):
+//   1. JSON valido en LittleFS -> se usa.
+//   2. Si no                   -> valores por defecto y se guardan.
+//
+// Historia: hasta 08f564f la configuracion era un struct binario con CRC16 en
+// la EEPROM. La migracion a JSON se hizo en un firmware intermedio y despues se
+// elimino. Ese bloque antiguo sigue en la flash sin tocar: el firmware 08f564f
+// lo leeria si se volviera a el.
+// =============================================================================
+
 #include <Arduino.h>
-#include <EEPROM.h>
+#include <ArduinoJson.h>
+#include <LittleFS.h>
 
 #include "basic_defines.h"
+
+#define SETTINGS_FILE_PATH                                       "/settings.json"
+#define SETTINGS_TMP_FILE_PATH                                    "/settings.tmp"
+#define SETTINGS_FORMAT_VERSION                                              (1)
 
 static unsigned long EEPROM_Scheduled_Write_At    = 0;
 static unsigned long EEPROM_Scheduled_Write_Delay = 0;
 static bool EEPROM_Scheduled_Write_Enabled        = false;
+static bool Settings_FsMounted                    = false;
 
 struct WifiSettings {
     char ssid_sta[64];
@@ -31,25 +66,136 @@ struct Settings {
     struct WifiSettings wifiSettings;
     struct OpenWeatherMapSettings openWeatherMapSettings;
     struct BuzzerSettings buzzerSettings;
-    uint16_t crc16;
 } settings;
 
-static_assert(sizeof(Settings) % 4 == 0, "Settings must be aligned to 4 bytes");
+static void Settings_LoadDefaults(Settings* s) {
+    memset(s, 0, sizeof(Settings));
+    strlcpy(s->wifiSettings.ssid_sta, DEFAULT_STA_SSID, sizeof(s->wifiSettings.ssid_sta));
+    strlcpy(s->wifiSettings.password_sta,
+            DEFAULT_STA_PASSWORD,
+            sizeof(s->wifiSettings.password_sta));
+    s->wifiSettings.wifi_enabled = DEFAULT_WIFI_ENABLED;
+    s->wifiSettings.ota_enabled  = DEFAULT_WIFI_OTA_ENABLED;
+    strlcpy(s->openWeatherMapSettings.appid,
+            DEFAULT_OPENWEATHERMAP_APPID,
+            sizeof(s->openWeatherMapSettings.appid));
+    s->openWeatherMapSettings.lat    = DEFAULT_OPENWEATHERMAP_LOCATION_LAT;
+    s->openWeatherMapSettings.lon    = DEFAULT_OPENWEATHERMAP_LOCATION_LON;
+    s->buzzerSettings.general_volume = DEFAULT_BUZZER_VOLUME;
+    s->buzzerSettings.isEnabled      = DEFAULT_BUZZER_ENABLED;
+}
 
-uint16_t CRC16(const uint8_t* data, uint16_t size) {
-    uint16_t crc = 0xFFFF;
-    for (uint16_t i = 0; i < size; i++) {
-        crc ^= (uint16_t)data[i];
-        for (uint16_t j = 0; j < 8; j++) {
-            if (crc & 0x0001) {
-                crc >>= 1;
-                crc  ^= 0xA001;
-            } else {
-                crc >>= 1;
-            }
-        }
+static void Settings_ToJson(const Settings* s, JsonDocument& doc) {
+    doc["version"] = SETTINGS_FORMAT_VERSION;
+
+    JsonObject wifi  = doc["wifi"].to<JsonObject>();
+    // Cast explicito: los char[N] se guardan como cadena C (hasta el '\0').
+    wifi["ssid"]     = (const char*)s->wifiSettings.ssid_sta;
+    wifi["password"] = (const char*)s->wifiSettings.password_sta;
+    wifi["enabled"]  = s->wifiSettings.wifi_enabled;
+    wifi["ota"]      = s->wifiSettings.ota_enabled;
+
+    JsonObject owm = doc["openweathermap"].to<JsonObject>();
+    owm["appid"]   = (const char*)s->openWeatherMapSettings.appid;
+    owm["lat"]     = s->openWeatherMapSettings.lat;
+    owm["lon"]     = s->openWeatherMapSettings.lon;
+
+    JsonObject buzzer = doc["buzzer"].to<JsonObject>();
+    buzzer["volume"]  = s->buzzerSettings.general_volume;
+    buzzer["enabled"] = s->buzzerSettings.isEnabled;
+}
+
+// Solo sobrescribe un campo si la clave existe y tiene el tipo esperado.
+template <typename T>
+static void Settings_ReadValue(T* dst, JsonVariantConst v) {
+    if (v.is<T>()) {
+        *dst = v.as<T>();
     }
-    return crc;
+}
+
+static void Settings_ReadString(char* dst, size_t dstSize, JsonVariantConst v) {
+    if (v.is<const char*>()) {
+        strlcpy(dst, v.as<const char*>(), dstSize);
+    }
+}
+
+static void Settings_FromJson(JsonDocument& doc, Settings* s) {
+    JsonVariantConst wifi = doc["wifi"];
+    Settings_ReadString(s->wifiSettings.ssid_sta, sizeof(s->wifiSettings.ssid_sta), wifi["ssid"]);
+    Settings_ReadString(s->wifiSettings.password_sta,
+                        sizeof(s->wifiSettings.password_sta),
+                        wifi["password"]);
+    Settings_ReadValue(&s->wifiSettings.wifi_enabled, wifi["enabled"]);
+    Settings_ReadValue(&s->wifiSettings.ota_enabled, wifi["ota"]);
+
+    JsonVariantConst owm = doc["openweathermap"];
+    Settings_ReadString(s->openWeatherMapSettings.appid,
+                        sizeof(s->openWeatherMapSettings.appid),
+                        owm["appid"]);
+    Settings_ReadValue(&s->openWeatherMapSettings.lat, owm["lat"]);
+    Settings_ReadValue(&s->openWeatherMapSettings.lon, owm["lon"]);
+
+    JsonVariantConst buzzer = doc["buzzer"];
+    Settings_ReadValue(&s->buzzerSettings.general_volume, buzzer["volume"]);
+    Settings_ReadValue(&s->buzzerSettings.isEnabled, buzzer["enabled"]);
+}
+
+// Devuelve true si habia un JSON valido y se ha aplicado sobre *s.
+static bool Settings_LoadFromFs(Settings* s) {
+    if (!Settings_FsMounted || !LittleFS.exists(SETTINGS_FILE_PATH)) {
+        return false;
+    }
+    File f = LittleFS.open(SETTINGS_FILE_PATH, "r");
+    if (!f) {
+        Serial.println("Config: no se puede abrir " SETTINGS_FILE_PATH);
+        return false;
+    }
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, f);
+    f.close();
+    if (err || !doc.is<JsonObject>()) {
+        Serial.println("Config: JSON no valido (" + String(err.c_str()) + ")");
+        return false;
+    }
+    int version = doc["version"] | 0;
+    if (version > SETTINGS_FORMAT_VERSION) {
+        Serial.println(
+                "Config: fichero de una version mas nueva (" + String(version)
+                + "), se leen las claves conocidas.");
+    }
+    Settings_FromJson(doc, s);
+    return true;
+}
+
+// Escribe en un fichero temporal y lo renombra: un corte de luz deja el
+// fichero anterior o el nuevo, nunca uno a medias.
+static bool Settings_SaveToFs(const Settings* s) {
+    if (!Settings_FsMounted) {
+        Serial.println("Config: LittleFS no montado, no se guarda.");
+        return false;
+    }
+    JsonDocument doc;
+    Settings_ToJson(s, doc);
+
+    File f = LittleFS.open(SETTINGS_TMP_FILE_PATH, "w");
+    if (!f) {
+        Serial.println("Config: no se puede crear " SETTINGS_TMP_FILE_PATH);
+        return false;
+    }
+    size_t expected = measureJson(doc);
+    size_t written  = serializeJson(doc, f);
+    f.close();
+    if (written != expected) {
+        Serial.println("Config: escritura incompleta, no se guarda.");
+        LittleFS.remove(SETTINGS_TMP_FILE_PATH);
+        return false;
+    }
+    if (!LittleFS.rename(SETTINGS_TMP_FILE_PATH, SETTINGS_FILE_PATH)) {
+        Serial.println("Config: no se puede renombrar el fichero temporal.");
+        return false;
+    }
+    Serial.println("Config: guardada en " SETTINGS_FILE_PATH);
+    return true;
 }
 
 void EEPROM_Schedule_Write(unsigned long delayMs) {
@@ -59,30 +205,10 @@ void EEPROM_Schedule_Write(unsigned long delayMs) {
 }
 
 void EEPROM_Write(Settings* data) {
-    if (!data) {
+    if (data == nullptr) {
         return;
     }
-    noInterrupts();
-    EEPROM.begin(sizeof(Settings));
-
-    Settings copy = *data;
-    copy.crc16    = 0;
-
-    static uint8_t buffer[sizeof(Settings)];
-    memcpy(buffer, &copy, sizeof(Settings));
-    copy.crc16 = CRC16(buffer, sizeof(Settings) - sizeof(copy.crc16));
-    memcpy(buffer, &copy, sizeof(Settings));
-
-    for (size_t i = 0; i < sizeof(Settings); ++i) {
-        if (EEPROM.read(i) != buffer[i]) {
-            EEPROM.write(i, buffer[i]);
-        }
-        delayMicroseconds(1); // Allow other tasks to run
-    }
-
-    EEPROM.commit();
-    EEPROM.end();
-    interrupts();
+    Settings_SaveToFs(data);
 }
 
 void EEPROM_Handler() {
@@ -94,65 +220,25 @@ void EEPROM_Handler() {
     }
 }
 
-bool EEPROM_Read(Settings* out) {
-    if (!out) {
-        return false;
-    }
-
-    EEPROM.begin(sizeof(Settings));
-
-    static uint8_t buffer[sizeof(Settings)];
-    for (size_t i = 0; i < sizeof(Settings); ++i) {
-        buffer[i] = EEPROM.read(i);
-        yield();
-    }
-    EEPROM.end();
-
-    Settings copy;
-    memcpy(&copy, buffer, sizeof(Settings));
-
-    uint16_t stored_crc = copy.crc16;
-    copy.crc16          = 0;
-
-    memcpy(buffer, &copy, sizeof(Settings));
-    uint16_t calc_crc = CRC16(buffer, sizeof(Settings) - sizeof(copy.crc16));
-
-    if (stored_crc != calc_crc) {
-        Serial.println(
-                "EEPROM data CRC mismatch. Expected: " + String(stored_crc)
-                + ", Calculated: " + String(calc_crc));
-        return false;
-    }
-
-    *out = copy;
-    return true;
-}
-
-void EEPROM_Write_Default(Settings* data) {
-    if (data == nullptr) {
-        return;
-    }
-
-    Settings defaultSettings = { 0 };
-    strcpy(defaultSettings.wifiSettings.ssid_sta, DEFAULT_STA_SSID);
-    strcpy(defaultSettings.wifiSettings.password_sta, DEFAULT_STA_PASSWORD);
-    defaultSettings.wifiSettings.wifi_enabled = DEFAULT_WIFI_ENABLED;
-    defaultSettings.wifiSettings.ota_enabled  = DEFAULT_WIFI_OTA_ENABLED;
-    strcpy(defaultSettings.openWeatherMapSettings.appid, DEFAULT_OPENWEATHERMAP_APPID);
-    defaultSettings.openWeatherMapSettings.lat    = DEFAULT_OPENWEATHERMAP_LOCATION_LAT;
-    defaultSettings.openWeatherMapSettings.lon    = DEFAULT_OPENWEATHERMAP_LOCATION_LON;
-    defaultSettings.buzzerSettings.general_volume = DEFAULT_BUZZER_VOLUME;
-    defaultSettings.buzzerSettings.isEnabled      = DEFAULT_BUZZER_ENABLED;
-    EEPROM_Write(&defaultSettings);
-    *data = defaultSettings;
-}
-
 void EEPROM_Begin(Settings* data) {
     if (data == nullptr) {
         return;
     }
-    if (!EEPROM_Read(data)) {
-        Serial.println("EEPROM data not valid, writing default settings.");
-        EEPROM_Write_Default(data);
+
+    Settings_LoadDefaults(data);
+
+    // La primera vez la particion no tiene formato: begin() la formatea sola.
+    Settings_FsMounted = LittleFS.begin();
+    if (!Settings_FsMounted) {
+        Serial.println("Config: no se pudo montar LittleFS.");
     }
+
+    if (Settings_LoadFromFs(data)) {
+        Serial.println("Config: cargada de " SETTINGS_FILE_PATH);
+        return;
+    }
+
+    // Sin JSON valido: data sigue con los valores por defecto.
+    Serial.println("Config: no hay configuracion valida, valores por defecto.");
+    Settings_SaveToFs(data);
 }

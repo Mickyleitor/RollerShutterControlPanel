@@ -7,7 +7,10 @@
 // - NTPClient by Fabrice Weinberg 3.2.0 : https://github.com/arduino-libraries/NTPClient
 // - LiquidCrystal_PCF8574 by mathertel 2.2.0  : https://github.com/mathertel/LiquidCrystal_PCF8574
 // - ArduinoJson by Benoit Blanchon 7.4.3 : https://github.com/bblanchon/ArduinoJson
+// - Espalexa by Aircoookie 2.7.0 : https://github.com/Aircoookie/Espalexa
+//   (patched copy in lib/Espalexa, see lib/Espalexa/PATCHES.md)
 
+#include "AlexaManager.h"
 #include "EEPROM_Utils.h"
 #include "ESP8266_Utils.h"
 #include "ShutterManager.h"
@@ -88,6 +91,7 @@ void loop() {
     shutterHandler();
     EEPROM_Handler();
     Wifi_handler(_seleccionMenu > SELECCION_MENU_CONFIG);
+    alexa_handler(_seleccionMenu > SELECCION_MENU_CONFIG);
 
     static Settings previousSettings;
     if (memcmp(&settings, &previousSettings, sizeof(Settings)) != 0) {
@@ -96,6 +100,8 @@ void loop() {
         Serial.println(settings.wifiSettings.wifi_enabled ? "Si" : "No");
         Serial.print("OTA: ");
         Serial.println(settings.wifiSettings.ota_enabled ? "Si" : "No");
+        Serial.print("Alexa: ");
+        Serial.println(settings.alexaSettings.enabled ? "Si" : "No");
         Serial.print("SSID: ");
         Serial.println(settings.wifiSettings.ssid_sta);
 

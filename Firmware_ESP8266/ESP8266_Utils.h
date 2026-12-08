@@ -362,6 +362,10 @@ void Wifi_handler(bool inConfigMode) {
             ArduinoOTA.setHostname("RollerShutterControlPanel");
 
             ArduinoOTA.onStart([]() {
+                // Botones enmascarados mientras se escribe la flash (ver
+                // Settings_SaveToFs en EEPROM_Utils.h). Al terminar el ESP se
+                // reinicia; si falla, onError los vuelve a activar.
+                ETS_GPIO_INTR_DISABLE();
                 const char* type = (ArduinoOTA.getCommand() == U_FLASH)
                                          ? "sketch"
                                          : "filesystem"; // ESP8266: U_FLASH or U_FS
@@ -378,6 +382,7 @@ void Wifi_handler(bool inConfigMode) {
             });
 
             ArduinoOTA.onError([](ota_error_t error) {
+                ETS_GPIO_INTR_ENABLE();
                 Serial.printf("Error[%u]: ", error);
                 if (error == OTA_AUTH_ERROR) {
                     Serial.println(F("Auth Failed"));

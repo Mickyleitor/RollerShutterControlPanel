@@ -27,12 +27,17 @@ the air. No cloud required.
 - **Three shutters**; Left; Center; Right; actions: Up; Down; Stop at any time.
 - **16×2 I²C LCD**; Shutter management, clock on idle and configuration menu.
 - **Current temperature**; periodic OpenWeatherMap request; hides value when unavailable.
-- **On-device Wi-Fi setup**; scan networks; choose SSID; enable or disable Wi-Fi and OTA;
+- **On-device Wi-Fi setup**; scan networks; choose SSID; enable or disable Wi-Fi, OTA and Alexa;
 - **Auto reconnect**; for both wifi attemps and weather requests.
 - **Time and timezone editor**; set time and timezone.
 - **OTA updates** for the ESP8266 using ArduinoOTA; handled in the background.
+- **Alexa voice control, local**; each shutter shows up as a dimmable light (Philips Hue
+  emulation, no cloud); see [Firmware_ESP8266/README.md](Firmware_ESP8266/README.md#alexa-local).
 - **Buzzer feedback**; adjustable volume; enable or disable; accept and error tones.
-- **Debug pages**; soft reset counter; current SSID with link status; device IP.
+- **Settings stored as JSON** on the ESP8266 flash (LittleFS); new settings can be added without
+  losing the saved ones.
+- **Debug pages**; soft reset counter; current SSID with link status; device IP; firmware version
+  and build date (auto-generated from git at build time).
 
 ## Repository layout
 

@@ -19,6 +19,7 @@ struct WifiConfig {
     String password;
     bool enabled;
     bool ota_enabled;
+    bool alexa_enabled;
 };
 
 struct VolumeConfig {
@@ -500,12 +501,32 @@ void pantalla_handleButtonInMenu(
                 case BUTTON_STATUS_RIGHT:
                     settings.wifiSettings.ota_enabled = pendingConfig.wifi.ota_enabled;
                     EEPROM_Schedule_Write(0);
+                    pendingConfig.wifi.alexa_enabled = settings.alexaSettings.enabled;
+                    newMenu = SELECCION_MENU_CONFIG_WIFI_ALEXA_HABILITAR;
+                    break;
+                case BUTTON_STATUS_DOWN:
+                case BUTTON_STATUS_UP:
+                    pendingConfig.wifi.ota_enabled = !pendingConfig.wifi.ota_enabled;
+                    break;
+            }
+            break;
+        case SELECCION_MENU_CONFIG_WIFI_ALEXA_HABILITAR:
+            switch (currentButtonPressed) {
+                case BUTTON_STATUS_LEFT:
+                    settings.alexaSettings.enabled = pendingConfig.wifi.alexa_enabled;
+                    EEPROM_Schedule_Write(0);
+                    pendingConfig.wifi.ota_enabled = settings.wifiSettings.ota_enabled;
+                    newMenu = SELECCION_MENU_CONFIG_WIFI_OTA_HABILITAR;
+                    break;
+                case BUTTON_STATUS_RIGHT:
+                    settings.alexaSettings.enabled = pendingConfig.wifi.alexa_enabled;
+                    EEPROM_Schedule_Write(0);
                     ESP8266Utils_clearWifiNetworksList();
                     newMenu = SELECCION_MENU_CONFIG_WIFI_SSID;
                     break;
                 case BUTTON_STATUS_DOWN:
                 case BUTTON_STATUS_UP:
-                    pendingConfig.wifi.ota_enabled = !pendingConfig.wifi.ota_enabled;
+                    pendingConfig.wifi.alexa_enabled = !pendingConfig.wifi.alexa_enabled;
                     break;
             }
             break;
@@ -547,7 +568,8 @@ void pantalla_handleButtonInMenu(
                     ESP8266Utils_getSsidAtIndex(currentIndex, pendingConfig.wifi.ssid);
                     break;
                 case BUTTON_STATUS_LEFT:
-                    newMenu = SELECCION_MENU_CONFIG_WIFI_OTA_HABILITAR;
+                    pendingConfig.wifi.alexa_enabled = settings.alexaSettings.enabled;
+                    newMenu = SELECCION_MENU_CONFIG_WIFI_ALEXA_HABILITAR;
                     break;
             }
             break;
@@ -942,6 +964,18 @@ void pantalla_actualizarMenuConfigWifiOTAHabilitar(String* lcdBuffer) {
     *lcdBuffer += String("      >");
 }
 
+void pantalla_actualizarMenuConfigWifiAlexaHabilitar(String* lcdBuffer) {
+    if (pendingConfig.wifi.alexa_enabled) {
+        *lcdBuffer += String("   ALEXA: SI    ");
+    } else {
+        *lcdBuffer += String("   ALEXA: NO    ");
+    }
+    *lcdBuffer += String("<      ");
+    *lcdBuffer += LCD_SPECIAL_CHAR_UP_ARROW;
+    *lcdBuffer += LCD_SPECIAL_CHAR_DOWN_ARROW;
+    *lcdBuffer += String("      >");
+}
+
 void pantalla_actualizarMenuConfigWifiPassword(String* lcdBuffer) {
     *lcdBuffer += String("PWD: ");
 
@@ -1114,6 +1148,9 @@ void pantalla_actualizarMenu(uint8_t selectedMenu) {
             break;
         case SELECCION_MENU_CONFIG_WIFI_OTA_HABILITAR:
             pantalla_actualizarMenuConfigWifiOTAHabilitar(&lcdBuffer);
+            break;
+        case SELECCION_MENU_CONFIG_WIFI_ALEXA_HABILITAR:
+            pantalla_actualizarMenuConfigWifiAlexaHabilitar(&lcdBuffer);
             break;
         case SELECCION_MENU_CONFIG_WIFI_SSID:
             pantalla_actualizarMenuConfigWifiSsid(&lcdBuffer);

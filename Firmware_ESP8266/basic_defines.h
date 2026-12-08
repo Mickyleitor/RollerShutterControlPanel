@@ -17,6 +17,12 @@
 #define DEFAULT_STA_PASSWORD                                     "YOUR_PASSWORD"
 #define DEFAULT_WIFI_ENABLED                                              false
 #define DEFAULT_WIFI_OTA_ENABLED                                          false
+#define DEFAULT_ALEXA_ENABLED                                              true
+
+// Nombres con los que Alexa descubre cada persiana (indices 0, 1 y 2).
+#define ALEXA_DEVICE_NAME_LEFT                              "Persiana izquierda"
+#define ALEXA_DEVICE_NAME_CENTER                              "Persiana central"
+#define ALEXA_DEVICE_NAME_RIGHT                               "Persiana derecha"
 
 #define OPENWEATHERMAP_HOST                             "api.openweathermap.org"
 #define OPENWEATHERMAP_PORT                                                 (80)
@@ -64,6 +70,7 @@ enum seleccionMenu {
     SELECCION_MENU_CONFIG_WIFI,
     SELECCION_MENU_CONFIG_WIFI_HABILITAR,
     SELECCION_MENU_CONFIG_WIFI_OTA_HABILITAR,
+    SELECCION_MENU_CONFIG_WIFI_ALEXA_HABILITAR,
     SELECCION_MENU_CONFIG_WIFI_SSID,
     SELECCION_MENU_CONFIG_WIFI_PASSWORD,
     SELECCION_MENU_CONFIG_WIFI_RESULTADO,

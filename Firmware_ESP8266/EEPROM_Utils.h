@@ -62,10 +62,15 @@ struct BuzzerSettings {
     bool isEnabled;          // True if buzzer is enabled
 };
 
+struct AlexaSettings {
+    bool enabled; // Control de las persianas con Alexa (AlexaManager.h)
+};
+
 struct Settings {
     struct WifiSettings wifiSettings;
     struct OpenWeatherMapSettings openWeatherMapSettings;
     struct BuzzerSettings buzzerSettings;
+    struct AlexaSettings alexaSettings;
 } settings;
 
 static void Settings_LoadDefaults(Settings* s) {
@@ -83,6 +88,7 @@ static void Settings_LoadDefaults(Settings* s) {
     s->openWeatherMapSettings.lon    = DEFAULT_OPENWEATHERMAP_LOCATION_LON;
     s->buzzerSettings.general_volume = DEFAULT_BUZZER_VOLUME;
     s->buzzerSettings.isEnabled      = DEFAULT_BUZZER_ENABLED;
+    s->alexaSettings.enabled         = DEFAULT_ALEXA_ENABLED;
 }
 
 static void Settings_ToJson(const Settings* s, JsonDocument& doc) {
@@ -103,6 +109,9 @@ static void Settings_ToJson(const Settings* s, JsonDocument& doc) {
     JsonObject buzzer = doc["buzzer"].to<JsonObject>();
     buzzer["volume"]  = s->buzzerSettings.general_volume;
     buzzer["enabled"] = s->buzzerSettings.isEnabled;
+
+    JsonObject alexa = doc["alexa"].to<JsonObject>();
+    alexa["enabled"] = s->alexaSettings.enabled;
 }
 
 // Solo sobrescribe un campo si la clave existe y tiene el tipo esperado.
@@ -138,6 +147,9 @@ static void Settings_FromJson(JsonDocument& doc, Settings* s) {
     JsonVariantConst buzzer = doc["buzzer"];
     Settings_ReadValue(&s->buzzerSettings.general_volume, buzzer["volume"]);
     Settings_ReadValue(&s->buzzerSettings.isEnabled, buzzer["enabled"]);
+
+    JsonVariantConst alexa = doc["alexa"];
+    Settings_ReadValue(&s->alexaSettings.enabled, alexa["enabled"]);
 }
 
 // Devuelve true si habia un JSON valido y se ha aplicado sobre *s.
@@ -169,14 +181,13 @@ static bool Settings_LoadFromFs(Settings* s) {
 
 // Escribe en un fichero temporal y lo renombra: un corte de luz deja el
 // fichero anterior o el nuevo, nunca uno a medias.
-static bool Settings_SaveToFs(const Settings* s) {
-    if (!Settings_FsMounted) {
-        Serial.println("Config: LittleFS no montado, no se guarda.");
-        return false;
-    }
-    JsonDocument doc;
-    Settings_ToJson(s, doc);
-
+//
+// Las interrupciones GPIO (botones) se enmascaran mientras se escribe en la
+// flash: la ISR de buttons.h llama a Ticker (codigo en flash), y si salta
+// durante una escritura el ESP se cuelga (excepcion 0 en Ticker::detach).
+// Una pulsacion durante ese tiempo no se pierde: queda pendiente y se atiende
+// al desenmascarar. El firmware antiguo hacia lo mismo con noInterrupts().
+static bool Settings_WriteFiles(JsonDocument& doc) {
     File f = LittleFS.open(SETTINGS_TMP_FILE_PATH, "w");
     if (!f) {
         Serial.println("Config: no se puede crear " SETTINGS_TMP_FILE_PATH);
@@ -194,8 +205,25 @@ static bool Settings_SaveToFs(const Settings* s) {
         Serial.println("Config: no se puede renombrar el fichero temporal.");
         return false;
     }
-    Serial.println("Config: guardada en " SETTINGS_FILE_PATH);
     return true;
+}
+
+static bool Settings_SaveToFs(const Settings* s) {
+    if (!Settings_FsMounted) {
+        Serial.println("Config: LittleFS no montado, no se guarda.");
+        return false;
+    }
+    JsonDocument doc;
+    Settings_ToJson(s, doc);
+
+    ETS_GPIO_INTR_DISABLE();
+    bool ok = Settings_WriteFiles(doc);
+    ETS_GPIO_INTR_ENABLE();
+
+    if (ok) {
+        Serial.println("Config: guardada en " SETTINGS_FILE_PATH);
+    }
+    return ok;
 }
 
 void EEPROM_Schedule_Write(unsigned long delayMs) {
